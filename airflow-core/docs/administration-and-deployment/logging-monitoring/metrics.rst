@@ -96,6 +96,55 @@ See :doc:`../modules_management` for details on how Python and Airflow manage mo
     :ref:`identifying-components-and-their-instances`.
 
 
+Optional per-scheduler running-workload metric
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+For deployments using plain StatsD, a scheduler can opt in to an additional
+running-workload gauge by setting a unique identity in its own configuration:
+
+.. code-block:: ini
+
+    [metrics]
+    statsd_on = True
+    statsd_scheduler_id = scheduler-a
+
+Set a different identity for every concurrently running scheduler. Use 1 to 32
+ASCII letters, digits, underscores or hyphens. Leave the option empty (the
+default) to keep the existing metric output. Changes to the identity require
+restarting the scheduler. This option applies only to non-team executors using
+plain StatsD, not to Datadog, InfluxDB tagging or OpenTelemetry.
+
+The additional metric is
+``executor.running_tasks_by_scheduler.<scheduler_id>.<executor_class_name>``.
+The existing ``executor.running_tasks`` metric and any existing executor-specific
+variants are unchanged. Do not add the original gauge to the new series when
+calculating totals.
+
+If using Prometheus statsd_exporter, configure a mapping such as the following
+(adjust the prefix to match your Airflow configuration):
+
+.. code-block:: yaml
+
+    - match: airflow.executor.running_tasks_by_scheduler.*.*
+      name: airflow_executor_running_tasks_by_scheduler
+      labels:
+        scheduler: "$1"
+        executor: "$2"
+      ttl: 1m
+
+The mapping is an example, not a default chart setting. Choose an expiration
+interval longer than the normal metric emission interval including expected
+jitter. Otherwise active schedulers can disappear from the result. Reuse a
+stable identity only when the previous scheduler is no longer active, and
+ensure custom metric name handlers do not collapse distinct identities.
+
+Sum the live new series to monitor executor-managed workloads, rather than
+globally unique task instances. Task adoption or failover may cause temporary
+discrepancies. Enable the setting consistently on all relevant schedulers
+before migrating dashboards. For general per-process metrics, prefer
+OpenTelemetry's resource attributes.
+
+
 Setup - OpenTelemetry
 ---------------------
 

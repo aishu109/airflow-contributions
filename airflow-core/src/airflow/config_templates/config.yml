@@ -1284,6 +1284,18 @@ metrics:
       type: string
       example: ~
       default: "airflow"
+    statsd_scheduler_id:
+      description: |
+        Optional stable identity for a scheduler using plain StatsD. When set, also emit
+        executor.running_tasks_by_scheduler.<scheduler_id>.<executor_class_name> without
+        changing existing metrics. Use a distinct ID per concurrently running scheduler,
+        consisting of 1 to 32 ASCII letters, digits, underscores or hyphens. This experimental
+        option applies to non-team executors only. Configure metric expiry in the collector.
+        Leave empty to retain existing behaviour.
+      version_added: ~
+      type: string
+      example: "scheduler-a"
+      default: ""
     stat_name_handler:
       description: |
         A function that validate the StatsD stat name, apply changes to the stat name if necessary and return

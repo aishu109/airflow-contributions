@@ -732,6 +732,12 @@ metrics:
     legacy_name: "executor.running_tasks.{executor_class_name}"
     name_variables: ["executor_class_name"]
 
+  - name: "executor.running_tasks_by_scheduler.{scheduler_id}.{executor_class_name}"
+    description: "Opt-in plain StatsD gauge of running workloads by scheduler and executor."
+    type: "gauge"
+    legacy_name: "-"
+    name_variables: []
+
   - name: "pool.open_slots"
     description: "Number of open slots in the pool."
     type: "gauge"
