@@ -1,0 +1,25 @@
+name: StatsD 26601 focused compatibility
+on:
+  push:
+    branches: [investigate-statsd-26601]
+    paths:
+      - contribution-lab/regression_statsd_26601.py
+      - .github/workflows/test-statsd-26601-compatibility.yml
+      - airflow-core/src/airflow/executors/base_executor.py
+      - airflow-core/src/airflow/config_templates/config.yml
+permissions:
+  contents: read
+jobs:
+  compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build exact candidate on release baseline
+        working-directory: contribution-lab/ha-26601
+        run: |
+          python3 generate_candidate.py
+          docker build -t airflow-26601-candidate:local -f Dockerfile.candidate .
+      - name: Test default compatibility and opt-in cases
+        run: |
+          docker run --rm --entrypoint python -v "${PWD}/contribution-lab/regression_statsd_26601.py:/tmp/regression.py:ro" airflow-26601-candidate:local /tmp/regression.py
