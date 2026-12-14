@@ -1709,18 +1709,22 @@ class TestExecuteCallbackWorkload:
         ("scheduler-a", True, False, False, "team-a", None),
     ],
 )
-def test_opt_in_plain_statsd_scheduler_gauge(
-    scheduler_id, statsd_on, datadog, influxdb, team_name, expected
-):
-    with conf_vars(
-        {
-            ("metrics", "statsd_scheduler_id"): scheduler_id,
-            ("metrics", "statsd_on"): str(statsd_on),
-            ("metrics", "statsd_datadog_enabled"): str(datadog),
-            ("metrics", "statsd_influxdb_enabled"): str(influxdb),
-        }
-    ), mock.patch("airflow.executors.base_executor.stats.gauge") as gauge, mock.patch(
-        "airflow.executors.base_executor.ExecutorLoader.get_executor_names", return_value=["BaseExecutor"]
+def test_opt_in_plain_statsd_scheduler_gauge(scheduler_id, statsd_on, datadog, influxdb, team_name, expected):
+    with (
+        conf_vars(
+            {
+                ("metrics", "statsd_scheduler_id"): scheduler_id,
+                ("metrics", "statsd_on"): str(statsd_on),
+                ("metrics", "statsd_datadog_enabled"): str(datadog),
+                ("metrics", "statsd_influxdb_enabled"): str(influxdb),
+            }
+        ),
+        mock.patch("airflow.executors.base_executor.stats.gauge", autospec=True) as gauge,
+        mock.patch(
+            "airflow.executors.base_executor.ExecutorLoader.get_executor_names",
+            autospec=True,
+            return_value=["BaseExecutor"],
+        ),
     ):
         executor = BaseExecutor(team_name=team_name)
         executor._emit_metrics(4, 0, 2)
