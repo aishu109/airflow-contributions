@@ -1,0 +1,31 @@
+name: StatsD issue 26601 reproduction
+on:
+  push:
+    branches: [investigate-statsd-26601]
+    paths:
+      - contribution-lab/reproduce_statsd_26601.py
+      - .github/workflows/reproduce-statsd-26601.yml
+permissions:
+  contents: read
+jobs:
+  exporter-reproduction:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start isolated exporter
+        run: |
+          docker run -d --name airflow-26601 -p 127.0.0.1:9125:9125 -p 127.0.0.1:9102:9102 quay.io/prometheus/statsd-exporter:v0.31.0
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:9102/metrics >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - name: Exercise real exporter
+        run: python3 -u contribution-lab/reproduce_statsd_26601.py
+      - name: Exporter logs
+        if: always()
+        run: docker logs airflow-26601 || true
+      - name: Stop exporter
+        if: always()
+        run: docker rm -f airflow-26601 || true
