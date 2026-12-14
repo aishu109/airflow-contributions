@@ -1,0 +1,78 @@
+x-airflow: &airflow
+  image: apache/airflow:3.4.1
+  environment: &airflow-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: 'false'
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://api-server:8080/execution/
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg://airflow:airflow@postgres/airflow
+    AIRFLOW__API_AUTH__JWT_SECRET: isolated-ci-only-not-a-production-secret
+    AIRFLOW__API__SECRET_KEY: isolated-ci-only-not-a-production-secret
+    AIRFLOW__API__WORKERS: '1'
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: 'true'
+    AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG: '8'
+    AIRFLOW__SCHEDULER__MAX_TIS_PER_QUERY: '2'
+    AIRFLOW__DAG_PROCESSOR__PARSING_PROCESSES: '1'
+    AIRFLOW__METRICS__STATSD_ON: 'false'
+  volumes:
+    - ./dags:/opt/airflow/dags:ro
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U airflow -d airflow"]
+      interval: 2s
+      timeout: 3s
+      retries: 40
+  exporter:
+    image: quay.io/prometheus/statsd-exporter:v0.31.0
+    command: ["--statsd.mapping-config=/etc/statsd-exporter/mappings.yml"]
+    volumes:
+      - ./mappings.yml:/etc/statsd-exporter/mappings.yml:ro
+    ports: ["127.0.0.1:19102:9102"]
+  metric-relay:
+    image: python:3.12-slim
+    command: ["python", "-u", "/lab/relay.py"]
+    volumes:
+      - ./relay.py:/lab/relay.py:ro
+    ports: ["127.0.0.1:18765:8765"]
+  init:
+    <<: *airflow
+    command: ["db", "migrate"]
+  api-server:
+    <<: *airflow
+    command: ["api-server"]
+    ports: ["127.0.0.1:18080:8080"]
+  dag-processor:
+    <<: *airflow
+    command: ["dag-processor"]
+  scheduler-a:
+    <<: *airflow
+    hostname: scheduler-a
+    command: ["scheduler"]
+    environment:
+      <<: *airflow-env
+      AIRFLOW__CORE__PARALLELISM: '2'
+      AIRFLOW__METRICS__STATSD_ON: 'true'
+      AIRFLOW__METRICS__STATSD_HOST: metric-relay
+      AIRFLOW__METRICS__STATSD_PORT: '8125'
+      AIRFLOW__METRICS__STATSD_PREFIX: airflow
+      AIRFLOW__METRICS__STATSD_DATADOG_ENABLED: 'false'
+      AIRFLOW__METRICS__STATSD_INFLUXDB_ENABLED: 'false'
+  scheduler-b:
+    <<: *airflow
+    hostname: scheduler-b
+    command: ["scheduler"]
+    environment:
+      <<: *airflow-env
+      AIRFLOW__CORE__PARALLELISM: '3'
+      AIRFLOW__METRICS__STATSD_ON: 'true'
+      AIRFLOW__METRICS__STATSD_HOST: metric-relay
+      AIRFLOW__METRICS__STATSD_PORT: '8126'
+      AIRFLOW__METRICS__STATSD_PREFIX: airflow
+      AIRFLOW__METRICS__STATSD_DATADOG_ENABLED: 'false'
+      AIRFLOW__METRICS__STATSD_INFLUXDB_ENABLED: 'false'

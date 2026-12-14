@@ -1,0 +1,34 @@
+name: Airflow HA StatsD 26601 investigation
+on:
+  push:
+    branches: [investigate-statsd-26601]
+    paths:
+      - contribution-lab/ha-26601/**
+      - .github/workflows/reproduce-airflow-ha-26601.yml
+permissions:
+  contents: read
+jobs:
+  ha-reproduction:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: contribution-lab/ha-26601
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start database and metric collector
+        run: docker compose up -d --wait postgres exporter metric-relay
+      - name: Initialize actual Airflow metadata database
+        run: docker compose run --rm init
+      - name: Start API, DAG processor and two schedulers
+        run: docker compose up -d api-server dag-processor scheduler-a scheduler-b
+      - name: Verify real task ownership and metric behaviour
+        run: python3 -u verify.py
+      - name: Collect diagnostics
+        if: always()
+        run: |
+          docker compose ps -a
+          docker compose logs --tail=100
+      - name: Tear down isolated lab
+        if: always()
+        run: docker compose down -v

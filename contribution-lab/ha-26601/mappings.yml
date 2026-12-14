@@ -1,0 +1,8 @@
+mappings:
+  - match: airflow.executor.running_tasks
+    name: airflow_executor_running_tasks
+  - match: airflow.repro.running_tasks_by_scheduler.*
+    name: airflow_repro_running_tasks_by_scheduler
+    labels:
+      scheduler: "$1"
+    ttl: 10s
