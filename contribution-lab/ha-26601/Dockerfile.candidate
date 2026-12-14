@@ -1,0 +1,3 @@
+FROM apache/airflow:3.4.1
+COPY --chown=airflow:root candidate-install.py /tmp/candidate-install.py
+RUN python /tmp/candidate-install.py

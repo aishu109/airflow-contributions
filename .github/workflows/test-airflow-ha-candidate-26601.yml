@@ -1,0 +1,43 @@
+name: Airflow HA candidate 26601
+on:
+  push:
+    branches: [investigate-statsd-26601]
+    paths:
+      - contribution-lab/ha-26601/**
+      - airflow-core/src/airflow/executors/base_executor.py
+      - airflow-core/src/airflow/config_templates/config.yml
+      - .github/workflows/test-airflow-ha-candidate-26601.yml
+permissions:
+  contents: read
+jobs:
+  native-candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      COMPOSE_FILE: compose.yaml:compose.candidate.yaml
+      VERIFY_CANDIDATE: '1'
+    defaults:
+      run:
+        working-directory: contribution-lab/ha-26601
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract exact source candidate and build release image
+        run: |
+          python3 generate_candidate.py
+          docker build -t airflow-26601-candidate:local -f Dockerfile.candidate .
+      - name: Start database and metric collector
+        run: docker compose up -d --wait postgres exporter metric-relay
+      - name: Initialize metadata
+        run: docker compose run --rm init
+      - name: Start real schedulers
+        run: docker compose up -d api-server dag-processor scheduler-a scheduler-b
+      - name: Verify native metrics, legacy compatibility and expiry
+        run: python3 -u verify.py
+      - name: Diagnostics
+        if: always()
+        run: |
+          docker compose ps -a
+          docker compose logs --tail=100
+      - name: Clean up
+        if: always()
+        run: docker compose down -v

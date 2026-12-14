@@ -1,0 +1,9 @@
+services:
+  scheduler-a:
+    image: airflow-26601-candidate:local
+    environment:
+      AIRFLOW__METRICS__STATSD_SCHEDULER_ID: a
+  scheduler-b:
+    image: airflow-26601-candidate:local
+    environment:
+      AIRFLOW__METRICS__STATSD_SCHEDULER_ID: b

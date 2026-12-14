@@ -1694,3 +1694,40 @@ class TestExecuteCallbackWorkload:
 
         assert success is False
         assert expected_error in error
+
+
+@pytest.mark.parametrize(
+    ("scheduler_id", "statsd_on", "datadog", "influxdb", "team_name", "expected"),
+    [
+        ("", True, False, False, None, None),
+        ("scheduler-a", True, False, False, None, "scheduler-a"),
+        ("scheduler-b", True, False, False, None, "scheduler-b"),
+        ("invalid.id", True, False, False, None, None),
+        ("scheduler-a", False, False, False, None, None),
+        ("scheduler-a", True, True, False, None, None),
+        ("scheduler-a", True, False, True, None, None),
+        ("scheduler-a", True, False, False, "team-a", None),
+    ],
+)
+def test_opt_in_plain_statsd_scheduler_gauge(
+    scheduler_id, statsd_on, datadog, influxdb, team_name, expected
+):
+    with conf_vars(
+        {
+            ("metrics", "statsd_scheduler_id"): scheduler_id,
+            ("metrics", "statsd_on"): str(statsd_on),
+            ("metrics", "statsd_datadog_enabled"): str(datadog),
+            ("metrics", "statsd_influxdb_enabled"): str(influxdb),
+        }
+    ), mock.patch("airflow.executors.base_executor.stats.gauge") as gauge, mock.patch(
+        "airflow.executors.base_executor.ExecutorLoader.get_executor_names", return_value=["BaseExecutor"]
+    ):
+        executor = BaseExecutor(team_name=team_name)
+        executor._emit_metrics(4, 0, 2)
+        running_tags = {"status": "running", "executor_class_name": "BaseExecutor"}
+        if team_name:
+            running_tags["team_name"] = team_name
+        gauge.assert_any_call("executor.running_tasks", value=0, tags=running_tags)
+        assert gauge.call_count == (4 if expected else 3)
+        if expected:
+            gauge.assert_any_call(f"executor.running_tasks_by_scheduler.{expected}.BaseExecutor", value=0)

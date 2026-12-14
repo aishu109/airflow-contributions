@@ -1,5 +1,6 @@
 """Verify real scheduler ownership, emitted gauges, and exporter samples."""
 import json
+import os
 import re
 import subprocess
 import time
@@ -69,7 +70,14 @@ def verify():
         return None
     if mirror != {'scheduler="a"':2.0,'scheduler="b"':3.0}:
         return None
-    return {"db_running_tasks":5,"legacy":legacy,"experimental_series":mirror,"raw":current}
+    result = {"db_running_tasks":5,"legacy":legacy,"experimental_series":mirror,"raw":current}
+    if os.getenv("VERIFY_CANDIDATE") == "1":
+        native = values(text, "airflow_executor_running_tasks_by_scheduler")
+        if native != {'executor="LocalExecutor",scheduler="a"':2.0,
+                      'executor="LocalExecutor",scheduler="b"':3.0}:
+            return None
+        result["native_candidate_series"] = native
+    return result
 
 
 if __name__ == "__main__":
@@ -87,3 +95,8 @@ if __name__ == "__main__":
         return rows if 'scheduler="a"' in rows and 'scheduler="b"' not in rows else None
     remaining = wait_for(expired, 55, "stale B series expires")
     print("EXPERIMENTAL_TTL_PASS", json.dumps(remaining), flush=True)
+    if os.getenv("VERIFY_CANDIDATE") == "1":
+        def candidate_expired():
+            rows = values(metrics(), "airflow_executor_running_tasks_by_scheduler")
+            return rows if 'executor="LocalExecutor",scheduler="a"' in rows and 'executor="LocalExecutor",scheduler="b"' not in rows else None
+        print("NATIVE_CANDIDATE_TTL_PASS", json.dumps(wait_for(candidate_expired, 30, "stale native series expires")), flush=True)

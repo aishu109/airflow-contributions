@@ -19,6 +19,7 @@
 from __future__ import annotations
 
 import logging
+import re
 import sys
 import warnings
 from collections import defaultdict, deque
@@ -652,6 +653,23 @@ class BaseExecutor(LoggingMixin):
             else metric_base_name
         )
 
+    @cached_property
+    def _statsd_scheduler_id(self) -> str | None:
+        """Opt-in identity for plain StatsD, limited to non-team executors."""
+        if self.team_name is not None or not conf.getboolean("metrics", "statsd_on"):
+            return None
+        if conf.getboolean("metrics", "statsd_datadog_enabled") or conf.getboolean(
+            "metrics", "statsd_influxdb_enabled"
+        ):
+            return None
+        scheduler_id = conf.get("metrics", "statsd_scheduler_id", fallback="")
+        if not scheduler_id:
+            return None
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", scheduler_id):
+            self.log.warning("Ignoring invalid [metrics] statsd_scheduler_id")
+            return None
+        return scheduler_id
+
     def _emit_metrics(self, open_slots, num_running_tasks, num_queued_tasks):
         """
         Emit metrics relevant to the Executor.
@@ -689,6 +707,12 @@ class BaseExecutor(LoggingMixin):
             value=num_running_tasks,
             tags=prune_dict({"status": "running", "executor_class_name": name, "team_name": self.team_name}),
         )
+
+        if scheduler_id := self._statsd_scheduler_id:
+            stats.gauge(
+                f"executor.running_tasks_by_scheduler.{scheduler_id}.{name}",
+                value=num_running_tasks,
+            )
 
     def trigger_workloads(self, open_slots: int) -> None:
         """
